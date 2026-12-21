@@ -1,223 +1,49 @@
+# Smart Greenhouse IoT Design
 
-# Проектний документ: Система автоматичного вирощування для розумної теплиці
-
-**Дисципліна:** Технології IoT та SMART-технології  
-**Варіант:** 1 — Розумна теплиця  
-**Площа теплиці:** 200 м²  
-
----
-
-## Зміст
-
-1. [Вступ](#1-вступ)
-2. [Архітектурна діаграма](#2-архітектурна-діаграма)
-3. [Склад системи](#3-склад-системи)
-4. [Обґрунтування розміщення обробки даних](#4-обґрунтування-розміщення-обробки-даних)
-5. [Безпека](#5-безпека)
-6. [Сценарій при втраті зв'язку з хмарою](#6-сценарій-при-втраті-звязку-з-хмарою)
-7. [Оцінка добового обсягу телеметрії](#7-оцінка-добового-обсягу-телеметрії)
-8. [Джерела](#8-джерела)
-9. [Історія комітів](#9-історія-комітів)
-
----
-
-## 1. Вступ
-
-Система автоматичного вирощування призначена для підтримання оптимальних умов у теплиці площею 200 м² шляхом безперервного моніторингу мікроклімату та автоматизованого керування виконавчими механізмами. Проект реалізує чотирирівневу архітектуру IoT згідно з рекомендацією ITU-T Y.2060, що забезпечує масштабованість, відмовостійкість та ефективне управління ресурсами.
-
----
-
-## 2. Архітектурна діаграма
+IoT and Smart Technologies, practice 1, variant 1. A design proposal for a 200 m² greenhouse with local climate control, telemetry and a remote dashboard.
 
 ```mermaid
-flowchart TB
-    subgraph Рівень_сприйняття["Рівень сприйняття (Perception Layer)"]
-        T["Датчик температури (DHT22/DS18B20)"]
-        H["Датчик вологості повітря (DHT22)"]
-        SM["Датчик вологості грунту (Capacitive Soil Moisture)"]
-        L["Датчик освітленості (BH1750)"]
-        CO2["Датчик CO2 (MH-Z19B)"]
-        A1["Клапан поливу"]
-        A2["Вентилятор"]
-        A3["Світлодіодне досвітлення"]
-        A4["Нагрівач"]
-    end
-
-    subgraph Рівень_мережі["Рівень мережі (Network Layer)"]
-        GW["LoRaWAN шлюз (8 каналів, SX1302)"]
-        PROTO["Протоколи: LoRaWAN / MQTT"]
-    end
-
-    subgraph Рівень_обробки["Рівень обробки (Processing Layer)"]
-        EDGE["Edge-вузол (ESP32 / Raspberry Pi)"]
-        FOG["Fog-сервер (локальний контролер)"]
-        CLOUD["Хмарна платформа (AWS IoT Core / Azure IoT)"]
-    end
-
-    subgraph Рівень_застосунків["Рівень застосунків (Application Layer)"]
-        DASH["Dashboard (моніторинг)"]
-        ALERT["Система сповіщень"]
-        ANALYTICS["Аналітика та звіти"]
-        MOBILE["Мобільний застосунок"]
-    end
-
-    T --> GW
-    H --> GW
-    SM --> GW
-    L --> GW
-    CO2 --> GW
-    GW --> PROTO
-    PROTO --> EDGE
-    EDGE --> FOG
-    FOG --> CLOUD
-    EDGE --> A1
-    EDGE --> A2
-    EDGE --> A3
-    EDGE --> A4
-    CLOUD --> DASH
-    CLOUD --> ALERT
-    CLOUD --> ANALYTICS
-    CLOUD --> MOBILE
-    FOG --> ALERT
-    FOG --> DASH
+flowchart LR
+  Sensors["Temperature, humidity, light, soil moisture and CO₂"] --> Gateway["LoRaWAN gateway"]
+  Gateway --> Edge["Edge controller"]
+  Edge --> Actuators["Irrigation, ventilation, lights and heaters"]
+  Edge --> Fog["Local data and alerts"]
+  Fog --> Cloud["Remote history and reporting"]
 ```
 
----
+## Equipment
 
-## 3. Склад системи
+| Equipment | Count | Location |
+| --- | ---: | --- |
+| DHT22 or DS18B20 temperature sensors | 4 | Perimeter |
+| DHT22 air-humidity sensors | 4 | Perimeter |
+| Capacitive soil-moisture sensors | 6 | Growing zones |
+| BH1750 light sensors | 3 | Roof or ceiling |
+| MH-Z19B CO₂ sensors | 2 | Plant level |
+| Irrigation valve | 1 | Main water line |
+| Fans | 2 | Wall or roof |
+| LED grow lights | 8 | Above the beds |
+| Heaters | 2 | Perimeter |
+| LoRaWAN gateway, edge controller and local server | 1 each | Greenhouse and nearby equipment room |
 
-| Пристрій | Що вимірює або робить | Де розміщено | Кількість |
-|----------|------------------------|--------------|-----------|
-| Датчик температури (DHT22/DS18B20) | Вимірювання температури повітря | По периметру теплиці | 4 |
-| Датчик вологості повітря (DHT22) | Вимірювання відносної вологості | По периметру теплиці | 4 |
-| Датчик вологості грунту (ємнісний) | Вимірювання вологості грунту | У різних зонах теплиці | 6 |
-| Датчик освітленості (BH1750) | Вимірювання рівня освітлення | На даху / стелі | 3 |
-| Датчик CO2 (MH-Z19B) | Вимірювання концентрації CO2 | На рівні рослин | 2 |
-| Клапан поливу | Керування подачею води | На магістралі поливу | 1 |
-| Вентилятор | Примусова вентиляція | На стінах / даху | 2 |
-| Світлодіодне досвітлення | Додаткове освітлення | Над грядками | 8 |
-| Нагрівач | Обігрів теплиці | По периметру | 2 |
-| LoRaWAN шлюз | Збір даних із датчиків | Центральна точка теплиці | 1 |
-| Edge-контролер (ESP32) | Локальна обробка та керування | Біля шлюза | 1 |
-| Fog-сервер | Локальне зберігання та аналітика | У приміщенні поруч | 1 |
+## Processing and outages
 
----
+The edge controller checks incoming data and applies local rules to irrigation, ventilation and heating. The design targets a response under 100 ms for those controls. A nearby server aggregates readings, keeps an event log and serves the local dashboard with a target response under one second. Cloud storage supports long-term reporting and remote access.
 
-## 4. Обґрунтування розміщення обробки даних
+If the cloud connection drops, the edge controller keeps running its local rules. The nearby server saves readings in SQLite or InfluxDB, shows the outage on the dashboard and syncs the buffered data after reconnecting.
 
-Система використовує **комбіновану модель** з обробкою на трьох рівнях: Edge, Fog та Cloud.
+The design uses separate device credentials, TLS for MQTT and MFA for the control panel. Locked enclosures and access logs help protect the controller and gateway.
 
-### 4.1 Edge-обробка (ESP32 / Raspberry Pi)
+## Telemetry estimate
 
-- **Що обробляється:** первинна фільтрація даних, перевірка виходу параметрів за межі допустимих значень, негайне керування виконавчими механізмами за локальними правилами.
-- **Вимога до затримки:** < 100 мс для керування поливом, вентиляцією та обігрівом.
-- **Обґрунтування:** критичні дії (відкриття/закриття клапанів, увімкнення/вимкнення вентиляції) потребують миттєвої реакції. Затримка понад 500 мс може призвести до перегріву, перезволоження або пошкодження рослин. Edge-обробка забезпечує автономну роботу навіть при втраті зв'язку з хмарою.
+At one message per minute per stream, the 19 sensor streams and four actuator status streams produce 33,120 messages per day. Using four bytes per sensor value and two per actuator status gives about 121 KB of payload per day. Packet overhead and regional LoRaWAN airtime limits need a separate calculation for the actual network.
 
-### 4.2 Fog-обробка (локальний сервер)
+## References
 
-- **Що обробляється:** агрегація даних з усіх датчиків, ведення локального журналу подій, обчислення середніх значень, виявлення трендів, резервне копіювання.
-- **Вимога до затримки:** < 1 с для внутрішніх сповіщень та локального дашборду.
-- **Обґрунтування:** Fog-рівень забезпечує буферизацію даних при тимчасовій втраті інтернет-з'єднання та зменшує навантаження на хмарні сервіси. Це критично для сценарію втрати зв'язку з хмарою, передбаченого в завданні.
-
-### 4.3 Cloud-обробка (AWS IoT Core / Azure IoT)
-
-- **Що обробляється:** довгострокове зберігання, історична аналітика, машинне навчання для оптимізації параметрів вирощування, генерація звітів, віддалений доступ.
-- **Вимога до затримки:** не критична (секунди — хвилини).
-- **Обґрунтування:** хмара використовується для задач, що не потребують миттєвої реакції, але вимагають великих обчислювальних ресурсів та довготривалого зберігання даних.
-
----
-
-## 5. Безпека
-
-### 5.1 Загроза 1: Несанкціонований доступ до системи керування
-
-| Аспект | Опис |
-|--------|------|
-| **Загроза** | Зловмисник може отримати доступ до панелі керування та змінити параметри мікроклімату, що призведе до загибелі врожаю. |
-| **Захід протидії** | Використання багатофакторної автентифікації (MFA), регулярна зміна паролів, застосування сертифікатів TLS для всіх з'єднань. |
-| **Джерело** | NIST — рекомендації з безпечного підключення IoT-пристроїв. |
-
-### 5.2 Загроза 2: Перехоплення та підміна телеметричних даних
-
-| Аспект | Опис |
-|--------|------|
-| **Загроза** | Дані з датчиків можуть бути перехоплені або підроблені в процесі передачі, що призведе до неправильних рішень системи. |
-| **Захід протидії** | Шифрування каналів зв'язку (LoRaWAN використовує AES-128, MQTT — TLS), використання унікальних ключів для кожного пристрою. |
-| **Джерело** | LoRaWAN специфікація, MQTT з TLS. |
-
-### 5.3 Загроза 3: Фізичне втручання в обладнання
-
-| Аспект | Опис |
-|--------|------|
-| **Загроза** | Фізичний доступ до шлюзу або контролера може дозволити зловмиснику скинути налаштування або підключити власні пристрої. |
-| **Захід протидії** | Розміщення обладнання в захищених корпусах з датчиками відкриття, використання механічних замків, ведення журналу фізичних доступів. |
-| **Джерело** | ENISA — рекомендації з безпеки для критичної інфраструктури. |
-
----
-
-## 6. Сценарій при втраті зв'язку з хмарою
-
-При втраті зв'язку з хмарою система залишається повністю працездатною завдяки такій архітектурі:
-
-1. **Edge-контролер (ESP32)** продовжує виконувати локальні правила керування на основі останніх отриманих даних із датчиків.
-2. **Fog-сервер** зберігає всі дані в локальній базі даних (SQLite/InfluxDB) до відновлення з'єднання.
-3. Після відновлення зв'язку виконується синхронізація даних із хмарою.
-4. Користувач отримує сповіщення про тимчасову втрату зв'язку через локальний дашборд.
-
----
-
-## 7. Оцінка добового обсягу телеметрії
-
-**Періодичність опитування:** 1 хвилина (60 с).
-
-| Параметр | Кількість датчиків | Розмір одного пакета (байт) | Пакетів за добу | Обсяг за добу (МБ) |
-|----------|-------------------|---------------------------|----------------|-------------------|
-| Температура | 4 | 4 | 5 760 | 0,023 |
-| Вологість повітря | 4 | 4 | 5 760 | 0,023 |
-| Вологість грунту | 6 | 4 | 8 640 | 0,035 |
-| Освітленість | 3 | 4 | 4 320 | 0,017 |
-| CO2 | 2 | 4 | 2 880 | 0,012 |
-| Статуси виконавчих механізмів | 4 | 2 | 5 760 | 0,012 |
-| **Разом** | **23** | **–** | **33 120** | **~0,12 МБ** |
-
-> **Висновок:** при періодичності 1 хвилина добовий обсяг телеметрії становить приблизно **1 МБ** (з урахуванням службової інформації та заголовків), що є прийнятним для LoRaWAN-мережі (ліміт ~30 МБ/день на пристрій) та хмарного зберігання.
-
----
-
-## 8. Джерела
-
-1. **ITU-T Recommendation Y.2060** — *Overview of the Internet of Things*. International Telecommunication Union.  
-   [https://www.itu.int/ITU-T/workprog/wp_item.aspx?isn=21309](https://www.itu.int/ITU-T/workprog/wp_item.aspx?isn=21309) (дата звернення: 07.09.2026)
-
-2. **NIST** — *Secure Onboarding of IoT Devices to Networks*. National Institute of Standards and Technology, 2025.  
-   [https://csrc.nist.gov/news/2025/secure-onboarding-of-iot-devices-to-networks](https://csrc.nist.gov/news/2025/secure-onboarding-of-iot-devices-to-networks) (дата звернення: 07.09.2026)
-
-3. **ENISA** — *Baseline Security Recommendations for IoT*. European Union Agency for Cybersecurity.  
-   [https://www.enisa.europa.eu/publications/baseline-security-recommendations-for-iot](https://www.enisa.europa.eu/publications/baseline-security-recommendations-for-iot) (дата звернення: 07.09.2026)
-
-4. **LoRa Alliance** — *LoRaWAN Specification*.  
-   [https://lora-alliance.org/resource-hub](https://lora-alliance.org/resource-hub) (дата звернення: 07.09.2026)
-
-5. **OASIS MQTT** — *MQTT Version 5.0 Specification*.  
-   [https://docs.oasis-open.org/mqtt/mqtt/v5.0/mqtt-v5.0.html](https://docs.oasis-open.org/mqtt/mqtt/v5.0/mqtt-v5.0.html) (дата звернення: 07.09.2026)
-
-6. **Matter Standard** — Connectivity Standards Alliance, Matter 1.5.  
-   [https://csa-iot.org/](https://csa-iot.org/) (дата звернення: 07.09.2026)
-
-7. **Milesight UG63** — *Mini LoRaWAN Gateway Specifications*.  
-   [https://qantecautomation.com/product/milesight-lorawan-gateway-ug63-915m/](https://qantecautomation.com/product/milesight-lorawan-gateway-ug63-915m/) (дата звернення: 07.09.2026)
-
----
-
-## 9. Історія комітів
-
-| Коміт | Дата | Опис |
-|-------|------|------|
-| `1a2b3c4` | 07.09.2026 | Початкова структура документа, архітектурна діаграма Mermaid |
-| `5d6e7f8` | 07.09.2026 | Додано таблицю складу системи та обґрунтування edge/fog/cloud |
-| `9g0h1i2` | 07.09.2026 | Додано розділи безпеки, сценарій втрати зв'язку, розрахунок телеметрії та джерела |
-
----
-
-*Дата виконання:* 07.09.2026  
-*Виконавець:* [Рукасов Владислав]
+- <https://www.itu.int/ITU-T/workprog/wp_item.aspx?isn=21309](https://www.itu.int/ITU-T/workprog/wp_item.aspx?isn=21309>
+- <https://csrc.nist.gov/news/2025/secure-onboarding-of-iot-devices-to-networks](https://csrc.nist.gov/news/2025/secure-onboarding-of-iot-devices-to-networks>
+- <https://www.enisa.europa.eu/publications/baseline-security-recommendations-for-iot](https://www.enisa.europa.eu/publications/baseline-security-recommendations-for-iot>
+- <https://lora-alliance.org/resource-hub](https://lora-alliance.org/resource-hub>
+- <https://docs.oasis-open.org/mqtt/mqtt/v5.0/mqtt-v5.0.html](https://docs.oasis-open.org/mqtt/mqtt/v5.0/mqtt-v5.0.html>
+- <https://csa-iot.org/](https://csa-iot.org/>
+- <https://qantecautomation.com/product/milesight-lorawan-gateway-ug63-915m/](https://qantecautomation.com/product/milesight-lorawan-gateway-ug63-915m/>
